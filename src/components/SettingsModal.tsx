@@ -46,7 +46,7 @@ interface SettingsModalProps {
   onOpenBackupsRoot: () => void;
 }
 
-const APP_VERSION = "GhostSweep v0.1.0";
+const APP_VERSION = "GhostSweep v0.1.1";
 
 interface NavItem {
   id: SettingsTab;

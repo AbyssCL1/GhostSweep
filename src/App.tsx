@@ -33,7 +33,6 @@ import {
   Folder,
   FolderOpen,
   Gauge,
-  Ghost,
   HardDrive,
   History,
   Loader2,
@@ -49,6 +48,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { BrandMark } from "./components/BrandMark";
 import { Button } from "./components/ui/Button";
 import { Toaster } from "./components/ui/Toaster";
 
@@ -4389,7 +4389,7 @@ export function App() {
           data-tauri-drag-region
           className="hidden md:flex items-center gap-2 pl-1.5 pr-1 shrink-0"
         >
-          <Ghost className="size-5 text-ink pointer-events-none" />
+          <BrandMark className="size-5 text-ink pointer-events-none" />
           <span
             data-tauri-drag-region
             className="text-sm font-semibold tracking-tight text-ink"
