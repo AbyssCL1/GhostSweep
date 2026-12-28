@@ -1,0 +1,329 @@
+/* ==========================================================================
+   AKN UI — Tokens, Tipografía, Animaciones y Base (Tailwind CSS v4)
+   Fuente única de verdad: ultimate-app-builder/references/design-kit.md
+   ========================================================================== */
+
+@import "tailwindcss";
+
+@custom-variant coarse (@media (pointer: coarse));
+
+@theme {
+  /* Superficies neutras (5 capas de elevación) */
+  --color-canvas: #050505;
+  --color-sunken: #0a0a0a;
+  --color-panel: #0e0e0e;
+  --color-raised: #181818;
+  --color-hover: #222222;
+
+  /* Bordes */
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-line-subtle: rgb(255 255 255 / 0.04);
+  --color-line-strong: rgb(255 255 255 / 0.13);
+  --color-chip: rgb(255 255 255 / 0.06);
+
+  /* Tinta / Texto */
+  --color-ink: #f5f5f5;
+  --color-ink-soft: #b8b8b8;
+  --color-ink-muted: #8a8a8a;
+
+  /* Acento blanco neutro */
+  --color-accent: #f5f5f5;
+  --color-accent-hover: #ffffff;
+  --color-accent-soft: rgb(255 255 255 / 0.1);
+  --color-accent-ink: #0a0a0a;
+
+  /* Semánticos exclusivos */
+  --color-select: #4f6bff;
+  --color-success: #2fbf71;
+  --color-success-soft: rgb(47 191 113 / 0.14);
+  --color-warning: #f2b544;
+  --color-warning-soft: rgb(242 181 68 / 0.14);
+  --color-danger: #ef4b5f;
+  --color-danger-hover: #f4677a;
+  --color-danger-soft: rgb(239 75 95 / 0.14);
+  --color-close-hover: #7f1d1d;
+  --color-overlay: rgb(0 0 0 / 0.55);
+
+  /* Radios exactos */
+  --radius-sm: 6px;
+  --radius-md: 9px;
+  --radius-lg: 14px;
+  --radius-xl: 12px;
+
+  /* Sombra única permitida para elementos flotantes */
+  --shadow-pop: 0 18px 50px -12px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(255 255 255 / 0.06);
+
+  /* Tipografía */
+  --font-sans: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, Menlo, monospace;
+
+  /* Curvas y tiempos */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-spring: linear(
+    0, 0.012 1.6%, 0.047 3.2%, 0.104 4.8%, 0.178 6.4%, 0.264 8%,
+    0.357 9.6%, 0.453 11.2%, 0.547 12.8%, 0.635 14.4%, 0.715 16%,
+    0.785 17.6%, 0.845 19.2%, 0.895 20.8%, 0.935 22.4%, 0.966 24%,
+    0.988 25.6%, 1.003 27.2%, 1.012 28.8%, 1.017 30.4%, 1.019 32%,
+    1.018 35.2%, 1.013 40%, 1.006 48%, 1.002 58%, 1 75%, 1
+  );
+}
+
+/* ==========================================================================
+   Base Global
+   ========================================================================== */
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    font-size: 16px;
+  }
+
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --color-canvas: #eceef1;
+    --color-sunken: #f3f4f6;
+    --color-panel: #ffffff;
+    --color-raised: #f8f9fa;
+    --color-hover: #e8eaee;
+
+    --color-line: rgb(15 23 42 / 0.09);
+    --color-line-subtle: rgb(15 23 42 / 0.05);
+    --color-line-strong: rgb(15 23 42 / 0.16);
+    --color-chip: rgb(15 23 42 / 0.06);
+
+    --color-ink: #111318;
+    --color-ink-soft: #434956;
+    --color-ink-muted: #687082;
+
+    --color-accent: #111318;
+    --color-accent-hover: #262a34;
+    --color-accent-soft: rgb(17 19 24 / 0.07);
+    --color-accent-ink: #ffffff;
+
+    --color-success: #168a4d;
+    --color-success-soft: rgb(22 138 77 / 0.12);
+    --color-warning: #b57600;
+    --color-warning-soft: rgb(181 118 0 / 0.12);
+    --color-danger: #d92d44;
+    --color-danger-hover: #b81f34;
+    --color-danger-soft: rgb(217 45 68 / 0.11);
+    --color-close-hover: #c81e1e;
+    --color-overlay: rgb(15 23 42 / 0.35);
+
+    --shadow-pop: 0 18px 46px -12px rgb(15 23 42 / 0.18), 0 0 0 1px rgb(15 23 42 / 0.08);
+  }
+
+  :root[data-theme="light"] * {
+    scrollbar-color: rgb(15 23 42 / 0.2) transparent;
+  }
+
+  :root[data-theme="light"] *::-webkit-scrollbar-thumb {
+    background-color: rgb(15 23 42 / 0.18);
+  }
+
+  :root[data-theme="light"] *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(15 23 42 / 0.3);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--color-sunken);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Scrollbars sobrias */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgb(255 255 255 / 0.14);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(255 255 255 / 0.24);
+  }
+}
+
+/* ==========================================================================
+   Animaciones Deterministas (solo transform y opacity)
+   ========================================================================== */
+
+@keyframes akn-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes akn-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes akn-pop-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@keyframes akn-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes akn-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes akn-icon-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes akn-toast-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.animate-view {
+  animation: akn-view-in 220ms var(--ease-out) both;
+}
+
+.animate-pop-in {
+  transform-origin: var(--pop-from, center);
+  animation: akn-pop-in 160ms var(--ease-out) both;
+}
+
+.animate-pop-out {
+  transform-origin: var(--pop-from, center);
+  animation: akn-pop-out 120ms var(--ease-in) both;
+}
+
+.animate-swap-in {
+  animation: akn-swap-in 200ms var(--ease-out) both;
+}
+
+.animate-fade-in {
+  animation: akn-fade-in 160ms var(--ease-out) both;
+}
+
+/* Micro-animación de iconos solo en hover o focus-visible del control padre */
+.akn-icon-trigger:hover .akn-icon-pop,
+.akn-icon-trigger:focus-visible .akn-icon-pop {
+  animation: akn-icon-pop 320ms var(--ease-spring);
+}
+
+/* Transición fluida GPU al cambiar de tema (View Transitions API + fallback CSS) */
+@keyframes akn-theme-reveal {
+  from {
+    clip-path: circle(0px at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 50%));
+  }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: akn-theme-reveal 360ms var(--ease-out) both;
+}
+
+:root.theme-transitioning,
+:root.theme-transitioning * {
+  transition:
+    background-color 240ms var(--ease-out),
+    color 240ms var(--ease-out),
+    border-color 240ms var(--ease-out) !important;
+}
+
+/* Accesibilidad: reducir movimiento salvo progreso esencial y spinners */
+@media (prefers-reduced-motion: reduce) {
+  *:not([data-essential-motion]):not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  ::view-transition-new(root),
+  ::view-transition-old(root) {
+    animation: none !important;
+  }
+}
