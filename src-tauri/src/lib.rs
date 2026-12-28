@@ -540,6 +540,26 @@ async fn check_for_updates() -> Result<UpdateCheckResult, AppError> {
         .map_err(|e| AppError::TaskJoin(e.to_string()))?
 }
 
+/// Returns the boot-prewarmed GitHub update check result (waiting up to `max_wait_ms`)
+/// so the frontend can paint the update badge on its very first revealed frame.
+#[tauri::command]
+async fn get_startup_update_check(
+    max_wait_ms: Option<u64>,
+) -> Result<Option<UpdateCheckResult>, AppError> {
+    let wait_ms = max_wait_ms.unwrap_or(650);
+    tauri::async_runtime::spawn_blocking(move || updater::await_boot_update_check(wait_ms))
+        .await
+        .map_err(|e| AppError::TaskJoin(e.to_string()))
+}
+
+/// Persists whether automatic update checks should run at process boot.
+#[tauri::command]
+async fn set_auto_update_preference(enabled: bool) -> Result<(), AppError> {
+    tauri::async_runtime::spawn_blocking(move || updater::set_auto_update_enabled(enabled))
+        .await
+        .map_err(|e| AppError::TaskJoin(e.to_string()))
+}
+
 /// Downloads, SHA-256 verifies, atomically swaps, and relaunches the latest portable `GhostSweep.exe`.
 #[tauri::command]
 async fn download_and_install_update(
@@ -589,6 +609,13 @@ pub fn run() {
         .setup(|app| {
             // Remove leftover `.old` / `.new` file from a prior portable self-update in background.
             std::thread::spawn(updater::cleanup_previous_update_artifact);
+
+            // Start the native WinHTTP update check at t = 0ms (in parallel with WebView2 init)
+            // so the topbar update pill is already ready on the first painted frame.
+            let handle_for_update = app.handle().clone();
+            updater::start_boot_update_check(move |res| {
+                let _ = handle_for_update.emit("update-check-result", res);
+            });
 
             // Failsafe: frontend reveals the hidden dark window right after first React paint.
             // If anything ever stalls webview init, reveal after 2.5s so the app is never stuck hidden.
@@ -652,6 +679,8 @@ pub fn run() {
             cancel_disk_benchmark,
             inspect_hardware,
             check_for_updates,
+            get_startup_update_check,
+            set_auto_update_preference,
             download_and_install_update,
             open_github_url,
             get_system_preferences

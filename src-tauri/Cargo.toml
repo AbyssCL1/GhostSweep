@@ -1,6 +1,6 @@
 [package]
 name = "ghostsweep"
-version = "0.1.1"
+version = "0.1.2"
 description = "Forensic Windows leftover analyzer and safe cleaner"
 authors = ["GhostSweep"]
 edition = "2021"

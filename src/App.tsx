@@ -51,6 +51,12 @@ import {
 import { BrandMark } from "./components/BrandMark";
 import { Button } from "./components/ui/Button";
 import { Toaster } from "./components/ui/Toaster";
+import pkg from "../package.json";
+import {
+  clearCachedStartupUpdate,
+  readCachedStartupUpdate,
+  writeCachedStartupUpdate,
+} from "./lib/updateCache";
 
 const InspectorPanel = lazy(() =>
   import("./components/InspectorPanel").then((m) => ({
@@ -979,7 +985,11 @@ export function App() {
   const [hardwareReport, setHardwareReport] =
     useState<HardwareInspectorReport | null>(null);
   const [loadingHardware, setLoadingHardware] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(() =>
+    isTauriRuntime() && useUiStore.getState().autoCheckUpdates
+      ? readCachedStartupUpdate(pkg.version)
+      : null,
+  );
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
   const [installingUpdate, setInstallingUpdate] = useState(false);
@@ -2252,18 +2262,39 @@ export function App() {
     }
 
     const appWindow = getCurrentWindow();
-    // Reveal the hidden dark-painted native window only after React commits its first painted frame,
-    // eliminating the WebView2 white flash on startup.
+    // Reveal the hidden dark-painted native window after React commits its first painted frame,
+    // waiting briefly (up to 650ms) for Rust's boot-prewarmed WinHTTP update check so the
+    // topbar update badge is ALREADY rendered on frame 1 with zero white flash and zero pop-in.
+    let cancelled = false;
     let raf1 = 0;
     let raf2 = 0;
-    raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        appWindow
-          .show()
-          .then(() => appWindow.setFocus())
-          .catch(() => undefined);
+    const revealWindow = () => {
+      if (cancelled) return;
+      raf1 = requestAnimationFrame(() => {
+        raf2 = requestAnimationFrame(() => {
+          if (cancelled) return;
+          appWindow
+            .show()
+            .then(() => appWindow.setFocus())
+            .catch(() => undefined);
+        });
       });
-    });
+    };
+
+    if (useUiStore.getState().autoCheckUpdates) {
+      invoke<UpdateCheckResult | null>("get_startup_update_check", {
+        maxWaitMs: 650,
+      })
+        .then((res) => {
+          if (cancelled || !res) return;
+          setUpdateInfo(res);
+          writeCachedStartupUpdate(res);
+        })
+        .catch(() => undefined)
+        .finally(revealWindow);
+    } else {
+      revealWindow();
+    }
 
     appWindow
       .isMaximized()
@@ -2402,7 +2433,19 @@ export function App() {
       })
       .catch(() => undefined);
 
+    let unlistenUpdateCheck: (() => void) | undefined;
+    listen<UpdateCheckResult>("update-check-result", (event) => {
+      if (!useUiStore.getState().autoCheckUpdates) return;
+      setUpdateInfo(event.payload);
+      writeCachedStartupUpdate(event.payload);
+    })
+      .then((fn) => {
+        unlistenUpdateCheck = fn;
+      })
+      .catch(() => undefined);
+
     return () => {
+      cancelled = true;
       if (raf1) cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
       if (unlistenResize) unlistenResize();
@@ -2412,6 +2455,7 @@ export function App() {
       if (unlistenStorageProgress) unlistenStorageProgress();
       if (unlistenDiskBenchmark) unlistenDiskBenchmark();
       if (unlistenUpdateProgress) unlistenUpdateProgress();
+      if (unlistenUpdateCheck) unlistenUpdateCheck();
     };
   }, [inTauri, setActiveFindingId, syncSystemPreferences]);
 
@@ -3903,6 +3947,7 @@ export function App() {
       try {
         const res = await invoke<UpdateCheckResult>("check_for_updates");
         setUpdateInfo(res);
+        writeCachedStartupUpdate(res);
         if (res.updateAvailable) {
           if (!silent) {
             setUpdateModalOpen(true);
@@ -3926,16 +3971,16 @@ export function App() {
     [checkingUpdate, inTauri, updateInfo, language, pushToast],
   );
 
-  // Silent startup update check (2s after app opens, only when enabled in Settings)
-  const startupUpdateCheckedRef = useRef(false);
+  // Sync automatic update check preference to Rust so future process boots honor it at t = 0ms
   useEffect(() => {
-    if (!inTauri || !autoCheckUpdates || startupUpdateCheckedRef.current) return;
-    startupUpdateCheckedRef.current = true;
-    const timer = window.setTimeout(() => {
-      void handleCheckForUpdates(true);
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [inTauri, autoCheckUpdates, handleCheckForUpdates]);
+    if (!inTauri) return;
+    if (!autoCheckUpdates) {
+      clearCachedStartupUpdate();
+    }
+    void invoke("set_auto_update_preference", {
+      enabled: autoCheckUpdates,
+    }).catch(() => undefined);
+  }, [inTauri, autoCheckUpdates]);
 
   const handleInstallUpdate = useCallback(async () => {
     if (installingUpdate || !updateInfo?.downloadUrl) return;

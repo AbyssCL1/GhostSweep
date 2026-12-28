@@ -8,6 +8,8 @@
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -26,6 +28,144 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAX_API_JSON_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CHECKSUM_BYTES: usize = 256 * 1024;
 const MAX_EXE_BYTES: usize = 150 * 1024 * 1024;
+const MAX_BOOT_WAIT_MS: u64 = 1_500;
+
+struct BootCheckState {
+    started: bool,
+    done: bool,
+    result: Option<UpdateCheckResult>,
+}
+
+static BOOT_CHECK: OnceLock<(Mutex<BootCheckState>, Condvar)> = OnceLock::new();
+
+fn boot_check_slot() -> &'static (Mutex<BootCheckState>, Condvar) {
+    BOOT_CHECK.get_or_init(|| {
+        (
+            Mutex::new(BootCheckState {
+                started: false,
+                done: false,
+                result: None,
+            }),
+            Condvar::new(),
+        )
+    })
+}
+
+fn auto_update_opt_out_path() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .map(|base| base.join("GhostSweep").join("auto_update_disabled"))
+}
+
+/// Returns `true` unless the user explicitly disabled automatic startup update checks.
+pub fn is_auto_update_enabled() -> bool {
+    auto_update_opt_out_path()
+        .map(|p| !p.is_file())
+        .unwrap_or(true)
+}
+
+/// Persists the user's automatic update check preference so future boots respect it at `t = 0ms`.
+pub fn set_auto_update_enabled(enabled: bool) {
+    let Some(path) = auto_update_opt_out_path() else {
+        return;
+    };
+    if enabled {
+        if path.is_file() {
+            let _ = fs::remove_file(&path);
+        }
+    } else {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(&path, b"1");
+    }
+}
+
+fn record_boot_result(result: Option<UpdateCheckResult>) {
+    let (lock, cvar) = boot_check_slot();
+    if let Ok(mut guard) = lock.lock() {
+        guard.started = true;
+        guard.done = true;
+        if let Some(res) = result {
+            guard.result = Some(res);
+        }
+        cvar.notify_all();
+    }
+}
+
+/// Launches the GitHub Releases check on a background thread at process boot (in parallel
+/// with WebView2 initialization) so the frontend can paint the topbar update pill on frame 1.
+pub fn start_boot_update_check<F>(on_result: F)
+where
+    F: FnOnce(&UpdateCheckResult) + Send + 'static,
+{
+    if !is_auto_update_enabled() {
+        record_boot_result(None);
+        return;
+    }
+
+    let (lock, _) = boot_check_slot();
+    let should_spawn = match lock.lock() {
+        Ok(mut guard) => {
+            if guard.started {
+                false
+            } else {
+                guard.started = true;
+                true
+            }
+        }
+        Err(_) => false,
+    };
+
+    if !should_spawn {
+        return;
+    }
+
+    std::thread::spawn(move || {
+        let outcome = check_for_updates().ok();
+        if let Some(ref res) = outcome {
+            record_boot_result(Some(res.clone()));
+            on_result(res);
+        } else {
+            record_boot_result(None);
+        }
+    });
+}
+
+/// Returns the pre-warmed boot update result if already ready, or waits up to `max_wait_ms`
+/// (capped at 1500ms) so the window reveal stays instantaneous while still catching fast checks.
+pub fn await_boot_update_check(max_wait_ms: u64) -> Option<UpdateCheckResult> {
+    if !is_auto_update_enabled() {
+        return None;
+    }
+    let clamped = max_wait_ms.min(MAX_BOOT_WAIT_MS);
+    let (lock, cvar) = boot_check_slot();
+    let Ok(mut guard) = lock.lock() else {
+        return None;
+    };
+
+    if !guard.done && clamped > 0 {
+        let deadline = Instant::now() + Duration::from_millis(clamped);
+        while !guard.done {
+            let now = Instant::now();
+            if now >= deadline {
+                break;
+            }
+            let remaining = deadline.saturating_duration_since(now);
+            match cvar.wait_timeout(guard, remaining) {
+                Ok((next_guard, timeout_res)) => {
+                    guard = next_guard;
+                    if timeout_res.timed_out() {
+                        break;
+                    }
+                }
+                Err(_) => return None,
+            }
+        }
+    }
+
+    guard.result.clone()
+}
 
 #[derive(Debug, Deserialize)]
 struct GithubRelease {
@@ -177,7 +317,7 @@ pub fn check_for_updates() -> Result<UpdateCheckResult, AppError> {
 
     let update_available = is_newer_version(CURRENT_VERSION, &latest_clean) && exe_asset.is_some();
 
-    Ok(UpdateCheckResult {
+    let result = UpdateCheckResult {
         current_version: CURRENT_VERSION.to_string(),
         latest_version: latest_clean,
         update_available,
@@ -193,7 +333,9 @@ pub fn check_for_updates() -> Result<UpdateCheckResult, AppError> {
         sha256_url: sha_asset.map(|a| a.browser_download_url.clone()),
         asset_name: exe_asset.map(|a| a.name.clone()),
         asset_size_bytes: exe_asset.map(|a| a.size),
-    })
+    };
+    record_boot_result(Some(result.clone()));
+    Ok(result)
 }
 
 fn is_allowed_release_download_url(url: &str) -> bool {
@@ -377,5 +519,32 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  GhostSweep.exe
         assert!(!is_allowed_release_download_url(
             "https://evil.example.com/GhostSweep.exe"
         ));
+    }
+
+    #[test]
+    fn boot_update_slot_records_and_returns_cached_result_immediately() {
+        let sample = UpdateCheckResult {
+            current_version: "0.1.0".to_string(),
+            latest_version: "0.1.1".to_string(),
+            update_available: true,
+            no_releases_yet: false,
+            release_name: "GhostSweep v0.1.1".to_string(),
+            release_notes: String::new(),
+            published_at: None,
+            html_url: "https://github.com/AbyssCL1/GhostSweep/releases/tag/v0.1.1".to_string(),
+            download_url: None,
+            sha256_url: None,
+            asset_name: Some("GhostSweep.exe".to_string()),
+            asset_size_bytes: Some(14_000_000),
+        };
+        record_boot_result(Some(sample));
+        let got = await_boot_update_check(50);
+        if is_auto_update_enabled() {
+            assert_eq!(
+                got.as_ref().map(|r| r.latest_version.as_str()),
+                Some("0.1.1")
+            );
+            assert_eq!(got.as_ref().map(|r| r.update_available), Some(true));
+        }
     }
 }
